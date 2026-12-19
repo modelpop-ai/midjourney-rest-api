@@ -17,7 +17,7 @@ Minimal, zero-dependency **Python** and **Node.js 18+** CLI & SDK for **Midjourn
 | **`midjourney-imagine-v7`** | Sync `POST /v1/images/generations` | **`$0.045/img`** (`$0.18`/4-img 1K) | ~220 sync images (55 calls) | 1K only (`--hd`, `--cref`, `--stop` rejected pre-flight at `$0`) |
 | **`midjourney-imagine`** | Async `POST /generations` + poll | **`$0.045/grid`** (4-image grid) | **~222 grids (888 images)** | Text-to-image async grid (reference images rejected pre-flight at `$0`) |
 
-*Compared against official Midjourney extra Fast GPU time (`~$0.0667–$0.085/image` plus mandatory monthly plan), prepaid REST calls save `~32.5%–34%` with zero Discord automation ban risk. Track daily pricing across 50 models at [modelpop-ai/benchmarks](https://github.com/modelpop-ai/benchmarks) & [Hugging Face Space](https://huggingface.co/spaces/modelpop-ai/multimodal-ai-api-pricing-2026).*
+*Compared against official Midjourney extra Fast GPU time (`~$0.0667–$0.085/image` plus mandatory monthly plan), prepaid REST calls save `~32.5%–34%` with zero Discord automation ban risk. Track daily pricing across the live curated model catalog at [modelpop-ai/benchmarks](https://github.com/modelpop-ai/benchmarks) & [Hugging Face Space](https://huggingface.co/spaces/modelpop-ai/multimodal-ai-api-pricing-2026).*
 
 ---
 

@@ -144,22 +144,26 @@ export async function generateMidjourney(opts) {
   const spec = buildMidjourneyRequest(opts)
   const idemKey = opts.idempotencyKey || `mj-${crypto.randomBytes(8).toString('hex')}`
   const pollIntervalMs = opts.pollIntervalMs ?? 5000
-  const timeoutMs = opts.timeoutMs ?? 300_000
+  const timeoutMs = opts.timeoutMs ?? 600_000
 
   let created = null
   let lastErr = null
   for (let attempt = 0; attempt < 3; attempt++) {
-    const res = await fetchImpl(`${root}${spec.endpoint}`, {
+    const reqInit = {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
         Accept: 'application/json',
         'Idempotency-Key': idemKey,
-        'User-Agent': 'midjourney-rest-api-node/1.0.0',
+        'User-Agent': 'midjourney-rest-api-node/1.0.1',
       },
       body: JSON.stringify(spec.body),
-    })
+    }
+    if (!opts.fetchImpl && typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+      reqInit.signal = AbortSignal.timeout(Math.max(60_000, timeoutMs))
+    }
+    const res = await fetchImpl(`${root}${spec.endpoint}`, reqInit)
     const text = await res.text()
     let parsed
     try {

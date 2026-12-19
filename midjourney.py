@@ -203,7 +203,7 @@ def generate_midjourney(
     base_url: str | None = None,
     idempotency_key: str | None = None,
     poll_interval: float = 5.0,
-    timeout_sec: float = 300.0,
+    timeout_sec: float = 600.0,
     request_fn=_request_json,
     sleep_fn=time.sleep,
 ) -> dict[str, Any]:
@@ -221,12 +221,14 @@ def generate_midjourney(
     idem = idempotency_key or f"mj-{uuid.uuid4().hex[:16]}"
     create_url = f"{root}{spec['endpoint']}"
 
-    # Retry transient 429/5xx on POST safely thanks to deterministic Idempotency-Key
+    # Retry transient 429/5xx on POST safely thanks to deterministic Idempotency-Key.
+    # Sync Midjourney V8.2 (--hd 2K 4-image calls) can run >3 min at peak, so match backend 600s timeout.
+    post_timeout = int(max(60, timeout_sec)) if not spec["is_async"] else 180
     created: dict[str, Any] | None = None
     last_err: Exception | None = None
     for attempt in range(3):
         try:
-            created = request_fn("POST", create_url, key, spec["body"], idem, 180)
+            created = request_fn("POST", create_url, key, spec["body"], idem, post_timeout)
             break
         except TransientAPIError as exc:
             last_err = exc
@@ -304,7 +306,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--image", default="", help="Optional public https:// reference URL (sync v8.2 only)")
     parser.add_argument("--idempotency-key", default="", help="Optional Idempotency-Key for 24h $0 replay")
     parser.add_argument("--out", default="", help="Optional output file path (e.g. output.png)")
-    parser.add_argument("--timeout", type=float, default=300.0, help="Async poll timeout in seconds")
+    parser.add_argument("--timeout", type=float, default=600.0, help="Request / async poll timeout in seconds (default 600)")
     args = parser.parse_args(argv)
 
     result = generate_midjourney(

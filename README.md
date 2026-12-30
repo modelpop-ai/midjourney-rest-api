@@ -25,7 +25,7 @@ Minimal, zero-dependency **Python** and **Node.js 18+** CLI & SDK for **Midjourn
 
 ## Built-In Production Guardrails (Python & Node.js)
 
-1. **`$0` Pre-Flight Flag Validation:** Automatically blocks `midjourney-imagine-v7` calls carrying `--hd`, `--cref`, `--stop`, or `resolution=2K` — and blocks async `midjourney-imagine` calls carrying `--image` — **before** hitting the network.
+1. **`$0` Pre-Flight Flag Validation:** Automatically blocks `midjourney-imagine-v9` calls requesting `4K` or `n > 1`, blocks `midjourney-imagine-v7` calls carrying `--hd`, `--cref`, `--stop`, or `resolution=2K`, and blocks async `midjourney-imagine` calls carrying `--image` or `resolution=2K` — **before** hitting the network.
 2. **Smart `--ar` & `--hd` Flag Injection:** Pass `--ratio 16:9 --resolution 2K` cleanly and the SDK appends `--ar 16:9 --hd` without duplicating flags already in your prompt.
 3. **`Idempotency-Key` + Automatic `$0` Failure Refunds:** Every `POST` attaches a deterministic `Idempotency-Key` (`24h` `$0` replay on network retries).
 4. **Safe Media Downloads & Bounded Polling:** Strips `Authorization: Bearer` whenever downloading images from third-party CDN hosts, retries transient `429/5xx`/non-JSON poll responses, and raises an explicit `TimeoutError` (never silently succeeds on timeout).
@@ -53,7 +53,7 @@ python midjourney.py \
   --resolution 2K \
   --out pavilion.png
 
-# 2. Midjourney Async 4-Image Grid ($0.045 / grid — 888 images per $10)
+# 3. Midjourney Async 4-Image Grid ($0.045 / grid — 888 images per $10)
 python midjourney.py \
   --model midjourney-imagine \
   --prompt "Isometric miniature diorama of a late-night Tokyo ramen bar glowing in warm amber light, ultra-detailed claycraft" \

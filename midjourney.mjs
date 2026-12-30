@@ -28,7 +28,7 @@ export function isTrustedAuthUrl(targetUrl, baseUrl = BASE_URL) {
 }
 
 export function buildDownloadHeaders(downloadUrl, apiKey, baseUrl = BASE_URL) {
-  const headers = { 'User-Agent': 'midjourney-rest-api-node/1.0.0' }
+  const headers = { 'User-Agent': 'midjourney-rest-api-node/1.0.1' }
   if (isTrustedAuthUrl(downloadUrl, baseUrl)) {
     headers.Authorization = `Bearer ${apiKey}`
   }
@@ -167,8 +167,19 @@ export async function generateMidjourney(opts) {
     if (!opts.fetchImpl && typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
       reqInit.signal = AbortSignal.timeout(Math.max(60_000, timeoutMs))
     }
-    const res = await fetchImpl(`${root}${spec.endpoint}`, reqInit)
-    const text = await res.text()
+    let res
+    let text
+    try {
+      res = await fetchImpl(`${root}${spec.endpoint}`, reqInit)
+      text = await res.text()
+    } catch (netErr) {
+      lastErr = netErr
+      if (attempt < 2) {
+        await sleepImpl(Math.min(2000 * (attempt + 1), pollIntervalMs))
+        continue
+      }
+      throw netErr
+    }
     let parsed
     try {
       parsed = JSON.parse(text)
@@ -227,10 +238,16 @@ export async function generateMidjourney(opts) {
       throw new Error(`Midjourney task ${taskId} failed (auto $0 refunded): ${JSON.stringify(state)}`)
     }
     await sleepImpl(pollIntervalMs)
-    const pollRes = await fetchImpl(`${root}/generations/${taskId}`, {
-      headers: { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' },
-    })
-    const pollText = await pollRes.text()
+    let pollRes
+    let pollText
+    try {
+      pollRes = await fetchImpl(`${root}/generations/${taskId}`, {
+        headers: { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' },
+      })
+      pollText = await pollRes.text()
+    } catch {
+      continue
+    }
     if (TRANSIENT_STATUS.has(pollRes.status)) continue
     let parsedPoll
     try {

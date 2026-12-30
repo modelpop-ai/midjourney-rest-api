@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Zero-dependency Node.js 18+ SDK & CLI for Midjourney V8.2, V7 & Async Grid via ModelPop AI (no Discord required).
+ * Zero-dependency Node.js 18+ SDK & CLI for Midjourney V9, V8.2, V7 & Async Grid via ModelPop AI (no Discord required).
  */
 
 import fs from 'node:fs'
@@ -8,7 +8,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 
 const BASE_URL = (process.env.MODELPOP_BASE_URL || 'https://modelpop.dev').replace(/\/+$/, '')
-const ALLOWED_MODELS = new Set(['midjourney-imagine-v8.2', 'midjourney-imagine-v7', 'midjourney-imagine'])
+const ALLOWED_MODELS = new Set(['midjourney-imagine-v9', 'midjourney-imagine-v8.2', 'midjourney-imagine-v7', 'midjourney-imagine'])
 const ASYNC_MODELS = new Set(['midjourney-imagine'])
 const DONE = new Set(['completed', 'succeeded', 'success', 'done'])
 const FAIL = new Set(['failed', 'fail', 'failure', 'error', 'expired', 'cancelled', 'canceled'])
@@ -37,10 +37,11 @@ export function buildDownloadHeaders(downloadUrl, apiKey, baseUrl = BASE_URL) {
 
 export function buildMidjourneyRequest({
   prompt,
-  model = 'midjourney-imagine-v8.2',
+  model = 'midjourney-imagine-v9',
   aspectRatio = '',
   resolution = '1K',
   image = '',
+  n = undefined,
 }) {
   const cleanPrompt = String(prompt || '').trim()
   const cleanModel = String(model || '').trim()
@@ -54,29 +55,32 @@ export function buildMidjourneyRequest({
     throw new Error(`Unsupported Midjourney model "${cleanModel}". Expected one of: ${[...ALLOWED_MODELS].join(', ')}`)
   }
   if (cleanRes !== '1K' && cleanRes !== '2K') {
-    throw new Error(`Unsupported resolution "${resolution}". Expected 1K or 2K.`)
+    throw new Error(`Unsupported resolution "${resolution}". Expected 1K or 2K (4K is rejected at $0).`)
+  }
+  if (lower === 'midjourney-imagine-v9' && n !== undefined && Number(n) !== 1) {
+    throw new Error(`midjourney-imagine-v9 returns 1 standalone artwork per call (n=${n} rejected pre-flight at $0; use n=1 or omit n).`)
   }
 
   const isAsync = ASYNC_MODELS.has(lower)
   if (lower === 'midjourney-imagine-v7') {
     const bad = V7_FORBIDDEN_FLAGS.filter((flag) =>
-      new RegExp(`(?:^|\\s)${flag.replace('-', '\\-')}(?:\\s|$)`, 'i').test(cleanPrompt)
+      new RegExp(`(?:^|[\\s,;])${flag.replace('-', '\\-')}(?:=[^\\s,;]+)?(?:$|[\\s,;])`, 'i').test(cleanPrompt)
     )
     if (cleanRes === '2K' && !bad.includes('--hd')) bad.push('--hd (resolution=2K)')
     if (bad.length > 0) {
       throw new Error(
-        `midjourney-imagine-v7 does not support ${bad.join(', ')} (rejected pre-flight at $0). Remove unsupported flags/2K or switch to midjourney-imagine-v8.2.`
+        `midjourney-imagine-v7 does not support ${bad.join(', ')} (rejected pre-flight at $0). Remove unsupported flags/2K or switch to midjourney-imagine-v9 or midjourney-imagine-v8.2.`
       )
     }
   }
   if (isAsync && cleanImage) {
     throw new Error(
-      'Async midjourney-imagine (/generations) does not support reference images (rejected pre-flight at $0). Switch to midjourney-imagine-v8.2.'
+      'Async midjourney-imagine (/generations) does not support reference images (rejected pre-flight at $0). Switch to midjourney-imagine-v9 or midjourney-imagine-v8.2.'
     )
   }
   if (isAsync && cleanRes === '2K') {
     throw new Error(
-      'Async midjourney-imagine (/generations) produces standard 4-image grids (not 2K --hd). Switch to midjourney-imagine-v8.2.'
+      'Async midjourney-imagine (/generations) produces standard 4-image grids (not 2K --hd). Switch to midjourney-imagine-v9 or midjourney-imagine-v8.2.'
     )
   }
   if (cleanImage && !/^https:\/\//i.test(cleanImage)) {
@@ -84,10 +88,10 @@ export function buildMidjourneyRequest({
   }
 
   let effectivePrompt = cleanPrompt
-  if (cleanRatio && cleanRatio.toLowerCase() !== 'auto' && !/(?:^|\s)--(?:ar|aspect)\b/i.test(effectivePrompt)) {
+  if (cleanRatio && cleanRatio.toLowerCase() !== 'auto' && !/(?:^|[\s,;])--(?:ar|aspect)(?:=[^\s,;]+)?(?:$|[\s,;])/i.test(effectivePrompt)) {
     effectivePrompt = `${effectivePrompt} --ar ${cleanRatio}`
   }
-  if (!isAsync && lower !== 'midjourney-imagine-v7' && cleanRes === '2K' && !/(?:^|\s)--hd\b/i.test(effectivePrompt)) {
+  if (!isAsync && lower !== 'midjourney-imagine-v7' && cleanRes === '2K' && !/(?:^|[\s,;])--hd(?:=[^\s,;]+)?(?:$|[\s,;])/i.test(effectivePrompt)) {
     effectivePrompt = `${effectivePrompt} --hd`
   }
 
@@ -273,12 +277,12 @@ if (import.meta.url === `file://${process.argv[1]?.replace(/\\/g, '/')}` || proc
   }
   const prompt = get('--prompt')
   if (!prompt) {
-    console.error('Usage: node midjourney.mjs --prompt "..." [--model midjourney-imagine-v8.2|midjourney-imagine-v7|midjourney-imagine] [--ratio 16:9] [--resolution 1K|2K] [--out out.png]')
+    console.error('Usage: node midjourney.mjs --prompt "..." [--model midjourney-imagine-v9|midjourney-imagine-v8.2|midjourney-imagine-v7|midjourney-imagine] [--ratio 16:9] [--resolution 1K|2K] [--out out.png]')
     process.exit(1)
   }
   const result = await generateMidjourney({
     prompt,
-    model: get('--model', 'midjourney-imagine-v8.2'),
+    model: get('--model', 'midjourney-imagine-v9'),
     aspectRatio: get('--ratio', ''),
     resolution: get('--resolution', '1K'),
     image: get('--image', ''),

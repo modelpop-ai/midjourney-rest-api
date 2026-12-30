@@ -1,4 +1,4 @@
-"""Offline unit tests for midjourney.py (V8.2/V7/async guards, auth-strip, retry, timeout)."""
+"""Offline unit tests for midjourney.py (V9/V8.2/V7/async guards, auth-strip, retry, timeout)."""
 
 from __future__ import annotations
 
@@ -13,6 +13,36 @@ class MidjourneySDKTests(unittest.TestCase):
         self.assertIn("Authorization", midjourney.build_download_headers("https://modelpop.dev/v1/media/mj.png", "sk-secret"))
         self.assertNotIn("Authorization", midjourney.build_download_headers("https://cdn.discordapp.com/mj.png", "sk-secret"))
         self.assertNotIn("Authorization", midjourney.build_download_headers("http://modelpop.dev/v1/media/mj.png", "sk-secret"))
+
+    def test_v9_sync_single_artwork_and_guards(self) -> None:
+        spec_v9 = midjourney.build_midjourney_request(
+            prompt="Minimalist alpine studio --thinking",
+            model="midjourney-imagine-v9",
+            aspect_ratio="16:9",
+            resolution="2K",
+            image="https://example.com/ref.png",
+        )
+        self.assertEqual(spec_v9["endpoint"], "/v1/images/generations")
+        self.assertFalse(spec_v9["is_async"])
+        self.assertEqual(spec_v9["body"]["model"], "midjourney-imagine-v9")
+        self.assertIn("--ar 16:9", spec_v9["body"]["prompt"])
+        self.assertIn("--hd", spec_v9["body"]["prompt"])
+        self.assertEqual(spec_v9["body"]["image"], "https://example.com/ref.png")
+
+        # Existing --hd=true or comma-delimited --hd should NOT be duplicated
+        spec_hd_eq = midjourney.build_midjourney_request(
+            prompt="Alpine studio --hd=true, soft light",
+            model="midjourney-imagine-v9",
+            resolution="2K",
+        )
+        self.assertEqual(spec_hd_eq["body"]["prompt"].lower().count("--hd"), 1)
+
+        with self.assertRaises(ValueError):
+            midjourney.build_midjourney_request(prompt="Studio", model="midjourney-imagine-v9", resolution="4K")
+        with self.assertRaises(ValueError):
+            midjourney.build_midjourney_request(prompt="Studio", model="midjourney-imagine-v9", n=2)
+        with self.assertRaises(ValueError):
+            midjourney.build_midjourney_request(prompt="Studio", model="midjourney-imagine-v9", image="http://example.com/r.png")
 
     def test_preflight_guards_for_v82_v7_and_async(self) -> None:
         spec_v82 = midjourney.build_midjourney_request(

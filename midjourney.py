@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Zero-dependency Python SDK & CLI for Midjourney V8.2, V7 & Async Grid via ModelPop AI (no Discord required)."""
+"""Zero-dependency Python SDK & CLI for Midjourney V9, V8.2, V7 & Async Grid via ModelPop AI (no Discord required)."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ import uuid
 from typing import Any
 
 DEFAULT_BASE_URL = "https://modelpop.dev"
-ALLOWED_MODELS = {"midjourney-imagine-v8.2", "midjourney-imagine-v7", "midjourney-imagine"}
+ALLOWED_MODELS = {"midjourney-imagine-v9", "midjourney-imagine-v8.2", "midjourney-imagine-v7", "midjourney-imagine"}
 ASYNC_MODELS = {"midjourney-imagine"}
 DONE_STATUSES = {"completed", "succeeded", "success", "done"}
 FAIL_STATUSES = {"failed", "fail", "failure", "error", "expired", "cancelled", "canceled"}
@@ -53,10 +53,11 @@ def build_download_headers(download_url: str, api_key: str, base_url: str = DEFA
 def build_midjourney_request(
     *,
     prompt: str,
-    model: str = "midjourney-imagine-v8.2",
+    model: str = "midjourney-imagine-v9",
     aspect_ratio: str = "",
     resolution: str = "1K",
     image: str = "",
+    n: int | None = None,
 ) -> dict[str, Any]:
     """Validate inputs pre-flight ($0) and return {'endpoint', 'body', 'is_async'}."""
     clean_model = (model or "").strip()
@@ -71,43 +72,47 @@ def build_midjourney_request(
     if lower not in ALLOWED_MODELS:
         raise ValueError(f"Unsupported Midjourney model {clean_model!r}; expected one of {sorted(ALLOWED_MODELS)}.")
     if clean_res not in {"1K", "2K"}:
-        raise ValueError(f"Unsupported resolution {resolution!r}; expected '1K' or '2K'.")
+        raise ValueError(f"Unsupported resolution {resolution!r}; expected '1K' or '2K' (4K is rejected at $0).")
+    if lower == "midjourney-imagine-v9" and n is not None and int(n) != 1:
+        raise ValueError(
+            f"midjourney-imagine-v9 returns 1 standalone artwork per call (n={n} rejected pre-flight at $0; use n=1 or omit n)."
+        )
 
     is_async = lower in ASYNC_MODELS
     if lower == "midjourney-imagine-v7":
         bad = [
             flag
             for flag in V7_FORBIDDEN_FLAGS
-            if re.search(rf"(?:^|\s){re.escape(flag)}(?:\s|$)", clean_prompt, re.IGNORECASE)
+            if re.search(rf"(?:^|[\s,;]){re.escape(flag)}(?:=[^\s,;]+)?(?:$|[\s,;])", clean_prompt, re.IGNORECASE)
         ]
         if clean_res == "2K" and "--hd" not in bad:
             bad.append("--hd (resolution=2K)")
         if bad:
             raise ValueError(
                 f"midjourney-imagine-v7 does not support {', '.join(bad)} (rejected pre-flight at $0). "
-                "Remove unsupported flags/2K resolution or switch to midjourney-imagine-v8.2."
+                "Remove unsupported flags/2K resolution or switch to midjourney-imagine-v9 or midjourney-imagine-v8.2."
             )
 
     if is_async and clean_image:
         raise ValueError(
             "Async midjourney-imagine (/generations) does not support reference images (rejected pre-flight at $0). "
-            "Switch to midjourney-imagine-v8.2 for image/style references."
+            "Switch to midjourney-imagine-v9 or midjourney-imagine-v8.2 for image/style references."
         )
     if is_async and clean_res == "2K":
         raise ValueError(
             "Async midjourney-imagine (/generations) produces standard 4-image grids (not 2K --hd). "
-            "Switch to midjourney-imagine-v8.2 for native 2K --hd output."
+            "Switch to midjourney-imagine-v9 or midjourney-imagine-v8.2 for native 2K --hd output."
         )
     if clean_image and not clean_image.lower().startswith("https://"):
         raise ValueError(f"Reference image must be a public https:// URL (got {clean_image[:40]!r}).")
 
     effective_prompt = clean_prompt
     if clean_ratio and clean_ratio.lower() != "auto":
-        if not re.search(r"(?:^|\s)--(?:ar|aspect)\b", effective_prompt, re.IGNORECASE):
+        if not re.search(r"(?:^|[\s,;])--(?:ar|aspect)(?:=[^\s,;]+)?(?:$|[\s,;])", effective_prompt, re.IGNORECASE):
             effective_prompt = f"{effective_prompt} --ar {clean_ratio}"
 
     if not is_async and lower != "midjourney-imagine-v7" and clean_res == "2K":
-        if not re.search(r"(?:^|\s)--hd\b", effective_prompt, re.IGNORECASE):
+        if not re.search(r"(?:^|[\s,;])--hd(?:=[^\s,;]+)?(?:$|[\s,;])", effective_prompt, re.IGNORECASE):
             effective_prompt = f"{effective_prompt} --hd"
 
     body: dict[str, Any] = {"model": clean_model, "prompt": effective_prompt}
@@ -195,10 +200,11 @@ def _request_json(
 def generate_midjourney(
     *,
     prompt: str,
-    model: str = "midjourney-imagine-v8.2",
+    model: str = "midjourney-imagine-v9",
     aspect_ratio: str = "",
     resolution: str = "1K",
     image: str = "",
+    n: int | None = None,
     api_key: str | None = None,
     base_url: str | None = None,
     idempotency_key: str | None = None,
@@ -217,6 +223,7 @@ def generate_midjourney(
         aspect_ratio=aspect_ratio,
         resolution=resolution,
         image=image,
+        n=n,
     )
     idem = idempotency_key or f"mj-{uuid.uuid4().hex[:16]}"
     create_url = f"{root}{spec['endpoint']}"
@@ -298,12 +305,12 @@ def save_images(images: list[dict[str, str]], out_path: str, api_key: str, base_
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Midjourney V8.2 / V7 / Async Grid REST CLI via ModelPop AI")
-    parser.add_argument("--prompt", required=True, help="Midjourney prompt")
-    parser.add_argument("--model", default="midjourney-imagine-v8.2", choices=sorted(ALLOWED_MODELS))
+    parser = argparse.ArgumentParser(description="Midjourney V9 / V8.2 / V7 / Async Grid REST CLI via ModelPop AI")
+    parser.add_argument("--prompt", required=True, help="Midjourney prompt (V9 supports --thinking and --q 2 at $0 extra)")
+    parser.add_argument("--model", default="midjourney-imagine-v9", choices=sorted(ALLOWED_MODELS))
     parser.add_argument("--ratio", default="", help="Aspect ratio (e.g. 16:9, 1:1, 9:16)")
-    parser.add_argument("--resolution", default="1K", choices=["1K", "2K"], help="1K or 2K (--hd on v8.2)")
-    parser.add_argument("--image", default="", help="Optional public https:// reference URL (sync v8.2 only)")
+    parser.add_argument("--resolution", default="1K", choices=["1K", "2K"], help="1K or 2K (--hd on v9 / v8.2)")
+    parser.add_argument("--image", default="", help="Optional public https:// single reference URL (sync v9 / v8.2)")
     parser.add_argument("--idempotency-key", default="", help="Optional Idempotency-Key for 24h $0 replay")
     parser.add_argument("--out", default="", help="Optional output file path (e.g. output.png)")
     parser.add_argument("--timeout", type=float, default=600.0, help="Request / async poll timeout in seconds (default 600)")

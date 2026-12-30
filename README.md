@@ -1,23 +1,25 @@
 # Midjourney REST API SDK & CLI — No Discord Required (`midjourney-rest-api`)
 
-Minimal, zero-dependency **Python** and **Node.js 18+** CLI & SDK for **Midjourney V8.2, V7, and Async Grid (`midjourney-imagine`)** over clean REST endpoints — **no Discord bots, no Discord cookies, `$0/month` subscription, `0%` top-up fee**, built-in `Idempotency-Key` retry protection, and automatic **`$0` refunds on failed jobs**.
+Minimal, zero-dependency **Python** and **Node.js 18+** CLI & SDK for **Midjourney V9 (`midjourney-imagine-v9`), V8.2, V7, and Async Grid (`midjourney-imagine`)** over clean REST endpoints — **no Discord bots, no Discord cookies, `$0/month` subscription, `0%` top-up fee**, built-in `Idempotency-Key` retry protection, and automatic **`$0` refunds on failed jobs**.
 
-- **Midjourney V8.2 & Imagine Prompt & API Spec Hub:** https://modelpop.dev/prompts/model/midjourney
-- **Live Pricing & Calculator (`GET /api/pricing`):** https://modelpop.dev/pricing/midjourney-imagine-v8.2
+- **Midjourney V9 / V8.2 Prompt & API Spec Hub:** https://modelpop.dev/prompts/model/midjourney
+- **Live Midjourney V9 Pricing & Calculator (`GET /api/pricing`):** https://modelpop.dev/pricing/midjourney-imagine-v9
+- **Midjourney Provider Hub:** https://modelpop.dev/providers/midjourney
 - **30-Day Public `$0` Failure Refund Telemetry:** https://modelpop.dev/api/public/reliability
 - **V8.2 vs V7 Flag & Pricing Deep Dive:** https://modelpop.dev/blog/midjourney-v8-2-vs-v7-rest-api-without-discord-2026
 
 ---
 
-## Live Pricing Comparison (`2026-12-19`)
+## Live Pricing Comparison (`2026-12-30`)
 
 | Model | Mode & Endpoint | Live USD Rate | `$10` Prepaid Output | Key Notes |
 | :--- | :--- | :---: | :---: | :--- |
-| **`midjourney-imagine-v8.2`** | Sync `POST /v1/images/generations` | **`$0.045/img`** (`$0.18`/4-img 1K) · **`--hd` 2K `$0.056/img`** (`$0.224`/4-img) | ~220 sync images (55 1K calls) | Supports `--ar`, `--hd` (native 2K), `--sref`, `--cref`, `--stylize`, `Idempotency-Key` |
+| **`midjourney-imagine-v9`** *(Flagship)* | Sync `POST /v1/images/generations` | **`$0.049/img`** 1K (**-27%**) · **`--hd` 2K `$0.075/img`** (**-44%**) | **~204 1K** or **~133 2K** standalone artworks | Returns **1 standalone zero-watermark artwork/call**; **`--thinking` & `--q 2` at `$0` extra**; single ref image supported (`4K` & `n>1` rejected at `$0`) |
+| **`midjourney-imagine-v8.2`** | Sync `POST /v1/images/generations` | **`$0.045/img`** (`$0.18`/4-img 1K) · **`--hd` 2K `$0.056/img`** (`$0.224`/4-img) | ~220 sync images (55 1K calls) | Returns 4 separate images/call; supports `--ar`, `--hd` (native 2K), `--sref`, `--cref`, `--stylize`, `Idempotency-Key` |
 | **`midjourney-imagine-v7`** | Sync `POST /v1/images/generations` | **`$0.045/img`** (`$0.18`/4-img 1K) | ~220 sync images (55 calls) | 1K only (`--hd`, `--cref`, `--stop` rejected pre-flight at `$0`) |
 | **`midjourney-imagine`** | Async `POST /generations` + poll | **`$0.045/grid`** (4-image grid) | **~222 grids (888 images)** | Text-to-image async grid (reference images rejected pre-flight at `$0`) |
 
-*Compared against official Midjourney extra Fast GPU time (`~$0.0667–$0.085/image` plus mandatory monthly plan), prepaid REST calls save `~32.5%–34%` with zero Discord automation ban risk. Track daily pricing across the live curated model catalog at [modelpop-ai/benchmarks](https://github.com/modelpop-ai/benchmarks) & [Hugging Face Space](https://huggingface.co/spaces/modelpop-ai/multimodal-ai-api-pricing-2026).*
+*Compared against official Midjourney V9 extra Fast GPU time (`~$0.0667/img` 1K · `~$0.133/img` 2K plus mandatory monthly plan), prepaid REST calls save **27%–44%** with zero Discord automation ban risk. Track daily pricing across the live curated model catalog at [ModelPop AI](https://modelpop.dev/), [modelpop-ai/benchmarks](https://github.com/modelpop-ai/benchmarks) & [Hugging Face Space](https://huggingface.co/spaces/modelpop-ai/multimodal-ai-api-pricing-2026).*
 
 ---
 
@@ -35,7 +37,15 @@ Minimal, zero-dependency **Python** and **Node.js 18+** CLI & SDK for **Midjourn
 ```bash
 export MODELPOP_API_KEY="sk-your-key"   # Create at https://modelpop.dev ($5 min prepaid, Card / Apple Pay / Alipay)
 
-# 1. Midjourney V8.2 Sync — Native 2K (--hd) 16:9 ($0.224 / 4-image call)
+# 1. Midjourney V9 Sync — 1 Standalone Native 2K (--hd) Artwork w/ --thinking ($0.075/img, -44%)
+python midjourney.py \
+  --model midjourney-imagine-v9 \
+  --prompt "Architectural editorial photograph of a sunlit concrete pavilion beside still alpine water, Leica M11 35mm, natural morning mist --thinking" \
+  --ratio 16:9 \
+  --resolution 2K \
+  --out pavilion_v9.png
+
+# 2. Midjourney V8.2 Sync — Native 2K (--hd) 4-Image Batch ($0.224 / 4-image call)
 python midjourney.py \
   --model midjourney-imagine-v8.2 \
   --prompt "Architectural editorial photograph of a sunlit concrete pavilion beside still alpine water, Leica M11 35mm, natural morning mist" \
@@ -57,8 +67,8 @@ python midjourney.py \
 export MODELPOP_API_KEY="sk-your-key"
 
 node midjourney.mjs \
-  --model midjourney-imagine-v8.2 \
-  --prompt "Cinematic studio product shot of brushed anodized aluminum headphones floating in soft volumetric light" \
+  --model midjourney-imagine-v9 \
+  --prompt "Cinematic studio product shot of brushed anodized aluminum headphones floating in soft volumetric light --thinking" \
   --ratio 16:9 \
   --resolution 2K \
   --out headphones.png
@@ -66,7 +76,19 @@ node midjourney.mjs \
 
 ## Minimal `curl` Examples
 
-### Sync V8.2 (`POST /v1/images/generations`)
+### Sync V9 (`POST /v1/images/generations` — 1 Standalone Artwork)
+```bash
+curl -sS -X POST https://modelpop.dev/v1/images/generations \
+  -H "Authorization: Bearer $MODELPOP_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: mj-v9-demo-$(date +%s)" \
+  -d '{
+    "model": "midjourney-imagine-v9",
+    "prompt": "Minimalist Scandinavian coffee roastery interior at golden hour --ar 16:9 --hd --thinking"
+  }'
+```
+
+### Sync V8.2 (`POST /v1/images/generations` — 4-Image Batch)
 ```bash
 curl -sS -X POST https://modelpop.dev/v1/images/generations \
   -H "Authorization: Bearer $MODELPOP_API_KEY" \

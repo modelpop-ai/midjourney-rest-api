@@ -50,6 +50,23 @@ def build_download_headers(download_url: str, api_key: str, base_url: str = DEFA
     return headers
 
 
+def inspect_mj_flag(prompt: str, names: tuple[str, ...]) -> tuple[bool, bool]:
+    """Scan whitespace/comma/semicolon-separated Midjourney tokens (last flag wins)."""
+    present = False
+    active = False
+    for tok in re.split(r"[\s,;]+", prompt or ""):
+        low = tok.lower()
+        for name in names:
+            prefix = f"--{name}"
+            if low == prefix:
+                present = True
+                active = True
+            elif low.startswith(prefix + "="):
+                present = True
+                active = low[len(prefix) + 1 :].strip() not in ("false", "0", "no", "off")
+    return present, active
+
+
 def build_midjourney_request(
     *,
     prompt: str,
@@ -57,6 +74,7 @@ def build_midjourney_request(
     aspect_ratio: str = "",
     resolution: str = "1K",
     image: str = "",
+    images: list[str] | None = None,
     n: int | None = None,
 ) -> dict[str, Any]:
     """Validate inputs pre-flight ($0) and return {'endpoint', 'body', 'is_async'}."""
@@ -65,6 +83,11 @@ def build_midjourney_request(
     clean_ratio = (aspect_ratio or "").strip()
     clean_res = (resolution or "1K").strip().upper()
     clean_image = (image or "").strip()
+    raw_refs = [clean_image] + [str(u or "").strip() for u in (images or [])]
+    refs: list[str] = []
+    for u in raw_refs:
+        if u and u not in refs:
+            refs.append(u)
 
     if not clean_prompt:
         raise ValueError("Prompt must be non-empty.")
@@ -73,18 +96,25 @@ def build_midjourney_request(
         raise ValueError(f"Unsupported Midjourney model {clean_model!r}; expected one of {sorted(ALLOWED_MODELS)}.")
     if clean_res not in {"1K", "2K"}:
         raise ValueError(f"Unsupported resolution {resolution!r}; expected '1K' or '2K' (4K is rejected at $0).")
-    if lower == "midjourney-imagine-v9" and n is not None and int(n) not in (1, 4):
-        raise ValueError(
-            f"midjourney-imagine-v9 returns 4 standalone PNGs per call (n={n} rejected pre-flight at $0; omit n or set n=1 / n=4)."
-        )
 
     is_async = lower in ASYNC_MODELS
+    if not is_async and n is not None and int(n) not in (1, 4):
+        raise ValueError(
+            f"{clean_model} returns 4 standalone PNGs per call (n={n} rejected pre-flight at $0; omit n or set n=1 / n=4)."
+        )
+
+    _, four_k_active = inspect_mj_flag(clean_prompt, ("4k", "uhd"))
+    hd_present, hd_active = inspect_mj_flag(clean_prompt, ("hd",))
+
     if lower == "midjourney-imagine-v7":
-        bad = [
-            flag
-            for flag in V7_FORBIDDEN_FLAGS
-            if re.search(rf"(?:^|[\s,;]){re.escape(flag)}(?:=[^\s,;]+)?(?:$|[\s,;])", clean_prompt, re.IGNORECASE)
-        ]
+        bad: list[str] = []
+        if hd_active:
+            bad.append("--hd")
+        if four_k_active:
+            bad.append("--4k")
+        for flag in ("--cref", "--stop"):
+            if re.search(rf"(?:^|[\s,;]){re.escape(flag)}(?:=[^\s,;]+)?(?:$|[\s,;])", clean_prompt, re.IGNORECASE):
+                bad.append(flag)
         if clean_res == "2K" and "--hd" not in bad:
             bad.append("--hd (resolution=2K)")
         if bad:
@@ -93,7 +123,18 @@ def build_midjourney_request(
                 "Remove unsupported flags/2K resolution or switch to midjourney-imagine-v9 or midjourney-imagine-v8.2."
             )
 
-    if is_async and clean_image:
+    if lower == "midjourney-imagine-v9" and four_k_active:
+        raise ValueError(
+            "midjourney-imagine-v9 supports 1K (default) and native 2K (--hd) only; --4k/--uhd is rejected at $0."
+        )
+
+    if lower in {"midjourney-imagine-v9", "midjourney-imagine-v8.2"}:
+        if clean_res == "1K" and hd_active:
+            raise ValueError(f"{clean_model} has conflicting resolution (1K) and 2K/--hd parameters.")
+        if clean_res == "2K" and hd_present and not hd_active:
+            raise ValueError(f"{clean_model} has conflicting resolution (2K) and disabled --hd flag.")
+
+    if is_async and refs:
         raise ValueError(
             "Async midjourney-imagine (/generations) does not support reference images (rejected pre-flight at $0). "
             "Switch to midjourney-imagine-v9 or midjourney-imagine-v8.2 for image/style references."
@@ -103,17 +144,19 @@ def build_midjourney_request(
             "Async midjourney-imagine (/generations) produces standard 4-image grids (not 2K --hd). "
             "Switch to midjourney-imagine-v9 or midjourney-imagine-v8.2 for native 2K --hd output."
         )
-    if clean_image and not clean_image.lower().startswith("https://"):
-        raise ValueError(f"Reference image must be a public https:// URL (got {clean_image[:40]!r}).")
+    if not is_async and len(refs) > 4:
+        raise ValueError(f"{clean_model} supports at most 4 reference image URLs (got {len(refs)}).")
+    for ref_url in refs:
+        if not ref_url.lower().startswith("https://"):
+            raise ValueError(f"Reference image must be a public https:// URL (got {ref_url[:40]!r}).")
 
     effective_prompt = clean_prompt
     if clean_ratio and clean_ratio.lower() != "auto":
         if not re.search(r"(?:^|[\s,;])--(?:ar|aspect)(?:=[^\s,;]+)?(?:$|[\s,;])", effective_prompt, re.IGNORECASE):
             effective_prompt = f"{effective_prompt} --ar {clean_ratio}"
 
-    if not is_async and lower != "midjourney-imagine-v7" and clean_res == "2K":
-        if not re.search(r"(?:^|[\s,;])--hd(?:=[^\s,;]+)?(?:$|[\s,;])", effective_prompt, re.IGNORECASE):
-            effective_prompt = f"{effective_prompt} --hd"
+    if not is_async and lower != "midjourney-imagine-v7" and clean_res == "2K" and not hd_active:
+        effective_prompt = f"{effective_prompt} --hd"
 
     body: dict[str, Any] = {"model": clean_model, "prompt": effective_prompt}
     if is_async:
@@ -121,8 +164,10 @@ def build_midjourney_request(
         endpoint = "/generations"
     else:
         endpoint = "/v1/images/generations"
-        if clean_image:
-            body["image"] = clean_image
+        if len(refs) == 1:
+            body["image"] = refs[0]
+        elif len(refs) > 1:
+            body["images"] = refs
 
     return {"endpoint": endpoint, "body": body, "is_async": is_async}
 

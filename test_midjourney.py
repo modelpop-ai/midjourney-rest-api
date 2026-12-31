@@ -44,9 +44,39 @@ class MidjourneySDKTests(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             midjourney.build_midjourney_request(prompt="Studio", model="midjourney-imagine-v9", resolution="4K")
+        with self.assertRaises(ValueError):
+            midjourney.build_midjourney_request(prompt="Studio --4k=false --4k", model="midjourney-imagine-v9")
+        with self.assertRaises(ValueError):
+            midjourney.build_midjourney_request(prompt="Studio --hd", model="midjourney-imagine-v9", resolution="1K")
+        with self.assertRaises(ValueError):
+            midjourney.build_midjourney_request(prompt="Studio --hd=false", model="midjourney-imagine-v9", resolution="2K")
+        # Multi-ref (up to 4) supported across V9 / V8.2 / V7; --4k=false allowed
+        spec_multi = midjourney.build_midjourney_request(
+            prompt="Studio --4k=false",
+            model="midjourney-imagine-v9",
+            images=["https://example.com/1.png", "https://example.com/2.png"],
+        )
+        self.assertEqual(spec_multi["body"]["images"], ["https://example.com/1.png", "https://example.com/2.png"])
+        spec_v7_refs = midjourney.build_midjourney_request(
+            prompt="Studio",
+            model="midjourney-imagine-v7",
+            images=["https://example.com/1.png", "https://example.com/2.png"],
+            n=4,
+        )
+        self.assertEqual(spec_v7_refs["body"]["images"], ["https://example.com/1.png", "https://example.com/2.png"])
+        with self.assertRaises(ValueError):
+            midjourney.build_midjourney_request(
+                prompt="Studio",
+                model="midjourney-imagine-v9",
+                images=[f"https://example.com/{i}.png" for i in range(5)],
+            )
         for bad_n in (0, 2, 3, 5):
             with self.assertRaises(ValueError):
                 midjourney.build_midjourney_request(prompt="Studio", model="midjourney-imagine-v9", n=bad_n)
+            with self.assertRaises(ValueError):
+                midjourney.build_midjourney_request(prompt="Studio", model="midjourney-imagine-v8.2", n=bad_n)
+            with self.assertRaises(ValueError):
+                midjourney.build_midjourney_request(prompt="Studio", model="midjourney-imagine-v7", n=bad_n)
         with self.assertRaises(ValueError):
             midjourney.build_midjourney_request(prompt="Studio", model="midjourney-imagine-v9", image="http://example.com/r.png")
 

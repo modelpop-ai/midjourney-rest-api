@@ -35,12 +35,34 @@ export function buildDownloadHeaders(downloadUrl, apiKey, baseUrl = BASE_URL) {
   return headers
 }
 
+function inspectMjFlag(prompt, flagNames) {
+  const tokens = String(prompt || '').split(/[\s,;]+/).filter(Boolean)
+  let present = false
+  let active = false
+  for (const raw of tokens) {
+    const low = raw.toLowerCase()
+    for (const name of flagNames) {
+      const prefix = `--${name}`
+      if (low === prefix) {
+        present = true
+        active = true
+      } else if (low.startsWith(`${prefix}=`)) {
+        present = true
+        const val = low.slice(prefix.length + 1).trim()
+        active = !['false', '0', 'no', 'off'].includes(val)
+      }
+    }
+  }
+  return { present, active }
+}
+
 export function buildMidjourneyRequest({
   prompt,
   model = 'midjourney-imagine-v9',
   aspectRatio = '',
   resolution = '1K',
   image = '',
+  images = [],
   n = undefined,
 }) {
   const cleanPrompt = String(prompt || '').trim()
@@ -48,6 +70,8 @@ export function buildMidjourneyRequest({
   const cleanRatio = String(aspectRatio || '').trim()
   const cleanRes = String(resolution || '1K').trim().toUpperCase()
   const cleanImage = String(image || '').trim()
+  const extraImages = Array.isArray(images) ? images.map((u) => String(u || '').trim()).filter(Boolean) : []
+  const refs = [...new Set([cleanImage, ...extraImages].filter(Boolean))]
 
   if (!cleanPrompt) throw new Error('Prompt is required.')
   const lower = cleanModel.toLowerCase()
@@ -57,15 +81,24 @@ export function buildMidjourneyRequest({
   if (cleanRes !== '1K' && cleanRes !== '2K') {
     throw new Error(`Unsupported resolution "${resolution}". Expected 1K or 2K (4K is rejected at $0).`)
   }
-  if (lower === 'midjourney-imagine-v9' && n !== undefined && Number(n) !== 1 && Number(n) !== 4) {
-    throw new Error(`midjourney-imagine-v9 returns 4 standalone PNGs per call (n=${n} rejected pre-flight at $0; omit n or set n=1 / n=4).`)
-  }
 
   const isAsync = ASYNC_MODELS.has(lower)
+  if (!isAsync && n !== undefined && Number(n) !== 1 && Number(n) !== 4) {
+    throw new Error(`${cleanModel} returns 4 standalone PNGs per call (n=${n} rejected pre-flight at $0; omit n or set n=1 / n=4).`)
+  }
+
+  const fourKFlag = inspectMjFlag(cleanPrompt, ['4k', 'uhd'])
+  const hdFlag = inspectMjFlag(cleanPrompt, ['hd'])
+
   if (lower === 'midjourney-imagine-v7') {
-    const bad = V7_FORBIDDEN_FLAGS.filter((flag) =>
-      new RegExp(`(?:^|[\\s,;])${flag.replace('-', '\\-')}(?:=[^\\s,;]+)?(?:$|[\\s,;])`, 'i').test(cleanPrompt)
-    )
+    const bad = []
+    if (hdFlag.active) bad.push('--hd')
+    if (fourKFlag.active) bad.push('--4k')
+    for (const flag of ['--cref', '--stop']) {
+      if (new RegExp(`(?:^|[\\s,;])${flag.replace('-', '\\-')}(?:=[^\\s,;]+)?(?:$|[\\s,;])`, 'i').test(cleanPrompt)) {
+        bad.push(flag)
+      }
+    }
     if (cleanRes === '2K' && !bad.includes('--hd')) bad.push('--hd (resolution=2K)')
     if (bad.length > 0) {
       throw new Error(
@@ -73,7 +106,18 @@ export function buildMidjourneyRequest({
       )
     }
   }
-  if (isAsync && cleanImage) {
+  if (lower === 'midjourney-imagine-v9' && fourKFlag.active) {
+    throw new Error('midjourney-imagine-v9 supports 1K (default) and native 2K (--hd) only; --4k/--uhd is rejected at $0.')
+  }
+  if (lower === 'midjourney-imagine-v9' || lower === 'midjourney-imagine-v8.2') {
+    if (cleanRes === '1K' && hdFlag.active) {
+      throw new Error(`${cleanModel} has conflicting resolution (1K) and 2K/--hd parameters.`)
+    }
+    if (cleanRes === '2K' && hdFlag.present && !hdFlag.active) {
+      throw new Error(`${cleanModel} has conflicting resolution (2K) and disabled --hd flag.`)
+    }
+  }
+  if (isAsync && refs.length > 0) {
     throw new Error(
       'Async midjourney-imagine (/generations) does not support reference images (rejected pre-flight at $0). Switch to midjourney-imagine-v9 or midjourney-imagine-v8.2.'
     )
@@ -83,15 +127,20 @@ export function buildMidjourneyRequest({
       'Async midjourney-imagine (/generations) produces standard 4-image grids (not 2K --hd). Switch to midjourney-imagine-v9 or midjourney-imagine-v8.2.'
     )
   }
-  if (cleanImage && !/^https:\/\//i.test(cleanImage)) {
-    throw new Error(`Reference image must be a public https:// URL (got ${cleanImage.slice(0, 40)}).`)
+  if (!isAsync && refs.length > 4) {
+    throw new Error(`${cleanModel} supports at most 4 reference image URLs (got ${refs.length}).`)
+  }
+  for (const refUrl of refs) {
+    if (!/^https:\/\//i.test(refUrl)) {
+      throw new Error(`Reference image must be a public https:// URL (got ${refUrl.slice(0, 40)}).`)
+    }
   }
 
   let effectivePrompt = cleanPrompt
   if (cleanRatio && cleanRatio.toLowerCase() !== 'auto' && !/(?:^|[\s,;])--(?:ar|aspect)(?:=[^\s,;]+)?(?:$|[\s,;])/i.test(effectivePrompt)) {
     effectivePrompt = `${effectivePrompt} --ar ${cleanRatio}`
   }
-  if (!isAsync && lower !== 'midjourney-imagine-v7' && cleanRes === '2K' && !/(?:^|[\s,;])--hd(?:=[^\s,;]+)?(?:$|[\s,;])/i.test(effectivePrompt)) {
+  if (!isAsync && lower !== 'midjourney-imagine-v7' && cleanRes === '2K' && !hdFlag.active) {
     effectivePrompt = `${effectivePrompt} --hd`
   }
 
@@ -99,8 +148,10 @@ export function buildMidjourneyRequest({
   const endpoint = isAsync ? '/generations' : '/v1/images/generations'
   if (isAsync) {
     body.n = 1
-  } else if (cleanImage) {
-    body.image = cleanImage
+  } else if (refs.length === 1) {
+    body.image = refs[0]
+  } else if (refs.length > 1) {
+    body.images = refs
   }
 
   return { endpoint, body, isAsync }

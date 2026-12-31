@@ -57,8 +57,8 @@ export function buildMidjourneyRequest({
   if (cleanRes !== '1K' && cleanRes !== '2K') {
     throw new Error(`Unsupported resolution "${resolution}". Expected 1K or 2K (4K is rejected at $0).`)
   }
-  if (lower === 'midjourney-imagine-v9' && n !== undefined && Number(n) !== 1) {
-    throw new Error(`midjourney-imagine-v9 returns 1 standalone artwork per call (n=${n} rejected pre-flight at $0; use n=1 or omit n).`)
+  if (lower === 'midjourney-imagine-v9' && n !== undefined && Number(n) !== 1 && Number(n) !== 4) {
+    throw new Error(`midjourney-imagine-v9 returns 4 standalone PNGs per call (n=${n} rejected pre-flight at $0; omit n or set n=1 / n=4).`)
   }
 
   const isAsync = ASYNC_MODELS.has(lower)

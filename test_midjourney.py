@@ -14,13 +14,14 @@ class MidjourneySDKTests(unittest.TestCase):
         self.assertNotIn("Authorization", midjourney.build_download_headers("https://cdn.discordapp.com/mj.png", "sk-secret"))
         self.assertNotIn("Authorization", midjourney.build_download_headers("http://modelpop.dev/v1/media/mj.png", "sk-secret"))
 
-    def test_v9_sync_single_artwork_and_guards(self) -> None:
+    def test_v9_sync_four_png_contract_and_guards(self) -> None:
         spec_v9 = midjourney.build_midjourney_request(
             prompt="Minimalist alpine studio --thinking",
             model="midjourney-imagine-v9",
             aspect_ratio="16:9",
             resolution="2K",
             image="https://example.com/ref.png",
+            n=4,
         )
         self.assertEqual(spec_v9["endpoint"], "/v1/images/generations")
         self.assertFalse(spec_v9["is_async"])
@@ -28,6 +29,10 @@ class MidjourneySDKTests(unittest.TestCase):
         self.assertIn("--ar 16:9", spec_v9["body"]["prompt"])
         self.assertIn("--hd", spec_v9["body"]["prompt"])
         self.assertEqual(spec_v9["body"]["image"], "https://example.com/ref.png")
+
+        # n=1 is also accepted alongside n=4 / omitted n
+        spec_n1 = midjourney.build_midjourney_request(prompt="Studio", model="midjourney-imagine-v9", n=1)
+        self.assertEqual(spec_n1["body"]["model"], "midjourney-imagine-v9")
 
         # Existing --hd=true or comma-delimited --hd should NOT be duplicated
         spec_hd_eq = midjourney.build_midjourney_request(
@@ -39,8 +44,9 @@ class MidjourneySDKTests(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             midjourney.build_midjourney_request(prompt="Studio", model="midjourney-imagine-v9", resolution="4K")
-        with self.assertRaises(ValueError):
-            midjourney.build_midjourney_request(prompt="Studio", model="midjourney-imagine-v9", n=2)
+        for bad_n in (0, 2, 3, 5):
+            with self.assertRaises(ValueError):
+                midjourney.build_midjourney_request(prompt="Studio", model="midjourney-imagine-v9", n=bad_n)
         with self.assertRaises(ValueError):
             midjourney.build_midjourney_request(prompt="Studio", model="midjourney-imagine-v9", image="http://example.com/r.png")
 

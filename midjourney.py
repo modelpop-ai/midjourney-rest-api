@@ -73,9 +73,9 @@ def build_midjourney_request(
         raise ValueError(f"Unsupported Midjourney model {clean_model!r}; expected one of {sorted(ALLOWED_MODELS)}.")
     if clean_res not in {"1K", "2K"}:
         raise ValueError(f"Unsupported resolution {resolution!r}; expected '1K' or '2K' (4K is rejected at $0).")
-    if lower == "midjourney-imagine-v9" and n is not None and int(n) != 1:
+    if lower == "midjourney-imagine-v9" and n is not None and int(n) not in (1, 4):
         raise ValueError(
-            f"midjourney-imagine-v9 returns 1 standalone artwork per call (n={n} rejected pre-flight at $0; use n=1 or omit n)."
+            f"midjourney-imagine-v9 returns 4 standalone PNGs per call (n={n} rejected pre-flight at $0; omit n or set n=1 / n=4)."
         )
 
     is_async = lower in ASYNC_MODELS

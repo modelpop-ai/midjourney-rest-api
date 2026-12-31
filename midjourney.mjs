@@ -106,8 +106,8 @@ export function buildMidjourneyRequest({
       )
     }
   }
-  if (lower === 'midjourney-imagine-v9' && fourKFlag.active) {
-    throw new Error('midjourney-imagine-v9 supports 1K (default) and native 2K (--hd) only; --4k/--uhd is rejected at $0.')
+  if ((lower === 'midjourney-imagine-v9' || lower === 'midjourney-imagine-v8.2') && fourKFlag.active) {
+    throw new Error(`${cleanModel} supports 1K (default) and native 2K (--hd) only; --4k/--uhd is rejected at $0.`)
   }
   if (lower === 'midjourney-imagine-v9' || lower === 'midjourney-imagine-v8.2') {
     if (cleanRes === '1K' && hdFlag.active) {

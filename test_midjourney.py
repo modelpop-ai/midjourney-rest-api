@@ -47,6 +47,8 @@ class MidjourneySDKTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             midjourney.build_midjourney_request(prompt="Studio --4k=false --4k", model="midjourney-imagine-v9")
         with self.assertRaises(ValueError):
+            midjourney.build_midjourney_request(prompt="Studio --4k", model="midjourney-imagine-v8.2")
+        with self.assertRaises(ValueError):
             midjourney.build_midjourney_request(prompt="Studio --hd", model="midjourney-imagine-v9", resolution="1K")
         with self.assertRaises(ValueError):
             midjourney.build_midjourney_request(prompt="Studio --hd=false", model="midjourney-imagine-v9", resolution="2K")

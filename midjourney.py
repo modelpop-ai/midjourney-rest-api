@@ -123,9 +123,9 @@ def build_midjourney_request(
                 "Remove unsupported flags/2K resolution or switch to midjourney-imagine-v9 or midjourney-imagine-v8.2."
             )
 
-    if lower == "midjourney-imagine-v9" and four_k_active:
+    if lower in {"midjourney-imagine-v9", "midjourney-imagine-v8.2"} and four_k_active:
         raise ValueError(
-            "midjourney-imagine-v9 supports 1K (default) and native 2K (--hd) only; --4k/--uhd is rejected at $0."
+            f"{clean_model} supports 1K (default) and native 2K (--hd) only; --4k/--uhd is rejected at $0."
         )
 
     if lower in {"midjourney-imagine-v9", "midjourney-imagine-v8.2"}:
